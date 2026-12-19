@@ -79,7 +79,7 @@ export default function UserRegisterPage() {
             </div>
             <div>
               <h1 className="text-2xl font-extrabold text-[#1F2937]">Register as User</h1>
-              <p className="text-xs text-[#4B5563]">Powered by Supabase Authentication &amp; Postgres.</p>
+              <p className="text-xs text-[#4B5563]">Create your account to browse and book local pros instantly.</p>
             </div>
           </div>
 

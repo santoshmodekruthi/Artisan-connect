@@ -1,8 +1,6 @@
 "use client";
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
-import { getSupabaseClient, isSupabaseConfigured } from "@/lib/supabaseClient";
-import { supabaseAuthService, supabaseDataService } from "@/lib/cooperative/supabaseServices";
 import { authService } from "@/lib/cooperative/services";
 import { readCoopState, subscribeCoopStore } from "@/lib/cooperative/storage";
 import { ct } from "@/lib/cooperative/i18n";
@@ -56,9 +54,10 @@ export function CoopProvider({ children }: { children: React.ReactNode }) {
   const [announcements, setAnnouncements] = useState<CoopAnnouncement[]>([]);
   const [userCoords, setUserCoords] = useState<[number, number] | null>(null);
   const [toast, setToast] = useState("");
-  const [supabaseTablesReady, setSupabaseTablesReady] = useState(false);
 
-  const loadLocalFallback = useCallback(() => {
+  // Pure instant demo mode: loads all 12 vendors, 18 services, AI images, bookings, reviews,
+  // and ledger from the shared browser store with zero external DB redirects or blocking requests.
+  const syncFromStore = useCallback(async () => {
     const state = readCoopState();
     const curUser = authService.getCurrentUser();
     const curVendor = curUser?.vendorId
@@ -72,51 +71,7 @@ export function CoopProvider({ children }: { children: React.ReactNode }) {
     setReviews(state.reviews);
     setLedger(state.ledger);
     setAnnouncements(state.announcements);
-    setSupabaseTablesReady(false);
   }, []);
-
-  const syncFromStore = useCallback(async () => {
-    // If user signed in with a demo account (user@gmail.com / vendor@gmail.com),
-    // keep shared demo workspace active so user & vendor share bookings, services, and AI images smoothly.
-    const localUser = authService.getCurrentUser();
-    if (localUser) {
-      loadLocalFallback();
-      return;
-    }
-
-    if (isSupabaseConfigured) {
-      try {
-        const [{ user: sbUser, vendor: sbVendor }, pubData] = await Promise.all([
-          supabaseAuthService.getCurrentSessionProfile(),
-          supabaseDataService.fetchMarketplaceSnapshot(),
-        ]);
-        const hasSbVendors = pubData.vendors.length > 0;
-        if (!sbUser && !hasSbVendors) {
-          // Ensure AI service images & bookable demo vendors always show when DB is empty.
-          loadLocalFallback();
-          return;
-        }
-        const privData = await supabaseDataService.fetchPrivateWorkspace(sbUser, sbVendor);
-        const fallback = hasSbVendors ? null : readCoopState();
-        setUser(sbUser);
-        setVendor(sbVendor);
-        setVendors(hasSbVendors ? pubData.vendors : fallback!.vendors);
-        setServices(pubData.services.length > 0 ? pubData.services : fallback ? fallback.services : []);
-        setReviews(pubData.reviews.length > 0 ? pubData.reviews : fallback ? fallback.reviews : []);
-        setAnnouncements(pubData.announcements.length > 0 ? pubData.announcements : fallback ? fallback.announcements : []);
-        setBookings(privData.bookings);
-        setLedger(privData.ledger);
-        setSupabaseTablesReady(hasSbVendors);
-        return;
-      } catch {
-        // Gracefully fall back to seeded demo data if Supabase SQL tables aren't ready
-        loadLocalFallback();
-        return;
-      }
-    }
-
-    loadLocalFallback();
-  }, [loadLocalFallback]);
 
   useEffect(() => {
     try {
@@ -127,19 +82,6 @@ export function CoopProvider({ children }: { children: React.ReactNode }) {
     } catch {}
 
     void syncFromStore().finally(() => setReady(true));
-
-    if (isSupabaseConfigured) {
-      const sb = getSupabaseClient();
-      const { data: authSub } = sb.auth.onAuthStateChange((event) => {
-        if (event === "SIGNED_IN" || event === "SIGNED_OUT" || event === "USER_UPDATED") {
-          void syncFromStore();
-        }
-      });
-      return () => {
-        authSub.subscription.unsubscribe();
-      };
-    }
-
     return subscribeCoopStore(() => {
       void syncFromStore();
     });
@@ -167,17 +109,10 @@ export function CoopProvider({ children }: { children: React.ReactNode }) {
 
   const signOut = useCallback(async () => {
     authService.logout();
-    if (isSupabaseConfigured && supabaseTablesReady) {
-      try {
-        await supabaseAuthService.signOut();
-      } catch {}
-    }
     setUser(null);
     setVendor(null);
-    setBookings([]);
-    setLedger([]);
     await syncFromStore();
-  }, [syncFromStore, supabaseTablesReady]);
+  }, [syncFromStore]);
 
   const t = useCallback((key: string) => ct(key, lang), [lang]);
 
@@ -185,7 +120,7 @@ export function CoopProvider({ children }: { children: React.ReactNode }) {
     <CoopContext.Provider
       value={{
         ready,
-        isSupabaseMode: isSupabaseConfigured && supabaseTablesReady,
+        isSupabaseMode: false,
         lang,
         setLang,
         t,

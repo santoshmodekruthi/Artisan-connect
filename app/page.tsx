@@ -23,7 +23,7 @@ import { useCoop } from "@/context/CoopContext";
 import { CATEGORY_LIST } from "@/lib/cooperative/mockData";
 
 export default function CooperativeHomePage() {
-  const { lang, t, vendors, openVoice, isSupabaseMode } = useCoop();
+  const { lang, t, vendors, openVoice } = useCoop();
   const featuredVendors = vendors.filter((v) => v.verificationStatus === "verified").slice(0, 6);
 
   return (
@@ -208,9 +208,7 @@ export default function CooperativeHomePage() {
             <p className="text-xs font-extrabold uppercase tracking-[0.16em] text-[#059669]">Demo Directory</p>
             <h2 className="mt-1 text-3xl font-extrabold text-[#1F2937]">Featured Local Professionals</h2>
             <p className="mt-1 text-xs text-[#6B7280]">
-              {isSupabaseMode
-                ? "Verified local service providers loaded live from Supabase."
-                : "Representative sample profiles shown until live database tables are configured."}
+              Browse trusted local electricians, plumbers, carpenters, caregivers, painters, and appliance repair pros with natural service photos.
             </p>
           </div>
           <Link href="/user-dashboard" className="text-sm font-bold text-[#14532D] hover:underline">

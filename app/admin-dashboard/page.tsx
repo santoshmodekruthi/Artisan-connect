@@ -76,7 +76,7 @@ export default function AdminDashboardPage() {
               <button type="submit" className="w-full rounded-full bg-[#14532D] py-3 text-sm font-bold text-white">Sign in as Admin</button>
             </form>
             <p className="mt-4 rounded-xl bg-emerald-50 p-3 text-[11px] font-medium text-[#14532D]">
-              Admin access is strictly verified against <strong>profiles.role = &apos;admin&apos;</strong> in Supabase.
+              Admin Demo Login: <strong>santoshmodekruthi4@gmail.com</strong> / <strong>Admin@123</strong>
             </p>
           </div>
         </main>

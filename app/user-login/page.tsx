@@ -8,14 +8,13 @@ import CoopNavbar from "@/components/cooperative/CoopNavbar";
 import CoopFooter from "@/components/cooperative/CoopFooter";
 import { useCoop } from "@/context/CoopContext";
 import { authService } from "@/lib/cooperative/services";
-import { supabaseAuthService } from "@/lib/cooperative/supabaseServices";
 
 const DEMO_USER_EMAIL = "user@gmail.com";
 const DEMO_USER_PASS = "123456";
 
 export default function UserLoginPage() {
   const router = useRouter();
-  const { isSupabaseMode, refresh, showToast } = useCoop();
+  const { refresh, showToast } = useCoop();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
@@ -29,15 +28,7 @@ export default function UserLoginPage() {
     setForgotMsg("");
     setBusy(true);
     try {
-      const normalized = email.trim().toLowerCase();
-      // Always allow the requested demo user credentials cleanly (works locally & on Vercel)
-      const isDemoLogin = normalized === DEMO_USER_EMAIL && password === DEMO_USER_PASS;
-      const res = isDemoLogin
-        ? authService.login(normalized, password, "user")
-        : isSupabaseMode
-          ? await supabaseAuthService.signIn(email, password, "user")
-          : authService.login(email, password, "user");
-
+      const res = authService.login(email, password, "user");
       if (!res.ok) {
         setError(res.error);
         return;
@@ -54,26 +45,7 @@ export default function UserLoginPage() {
 
   const handleForgot = async () => {
     setError("");
-    setForgotMsg("");
-    if (!email.trim()) {
-      setError("Enter your email address first.");
-      return;
-    }
-    if (email.trim().toLowerCase() === DEMO_USER_EMAIL) {
-      setForgotMsg("Demo user login: user@gmail.com / 123456");
-      return;
-    }
-    if (!isSupabaseMode) {
-      setForgotMsg("Use demo login: user@gmail.com / 123456");
-      return;
-    }
-    try {
-      const res = await supabaseAuthService.resetPassword(email);
-      if (res.ok) setForgotMsg("Password reset email sent! Check your inbox.");
-      else setError(res.error);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : "Could not send reset email.");
-    }
+    setForgotMsg("Demo user login: user@gmail.com / 123456");
   };
 
   return (

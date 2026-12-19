@@ -119,7 +119,7 @@ export default function VendorRegisterPage() {
             </div>
             <div>
               <h1 className="text-2xl font-extrabold text-[#1F2937]">Register as Vendor</h1>
-              <p className="text-xs text-[#4B5563]">Saved directly to Supabase vendor_profiles &amp; Auth.</p>
+              <p className="text-xs text-[#4B5563]">List your shop, skills, and prices for local customers.</p>
             </div>
           </div>
 

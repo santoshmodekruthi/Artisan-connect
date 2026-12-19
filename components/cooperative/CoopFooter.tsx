@@ -2,10 +2,8 @@
 
 import Link from "next/link";
 import { Handshake } from "lucide-react";
-import { useCoop } from "@/context/CoopContext";
 
 export default function CoopFooter() {
-  const { isSupabaseMode } = useCoop();
   return (
     <footer className="border-t border-[#E5E7EB] bg-[#14532D] text-[#F8F7F2]">
       <div className="mx-auto grid max-w-7xl gap-8 px-5 py-12 md:grid-cols-4 md:px-8">
@@ -21,9 +19,7 @@ export default function CoopFooter() {
             carpenters, caregivers, and skilled workers through a transparent cooperative.
           </p>
           <p className="mt-3 inline-block rounded-full border border-[#EA580C]/50 bg-[#EA580C]/15 px-3 py-1 text-[11px] font-semibold text-orange-200">
-            {isSupabaseMode
-              ? "Connected to live Supabase Auth & Postgres database. Demo listings are labelled."
-              : "Preview Mode: Run supabase/setup_all.sql in Supabase SQL Editor to activate live database."}
+            Interactive Demo Mode: Natural AI service images with shared local bookings (user@gmail.com &amp; vendor@gmail.com).
           </p>
         </div>
 
