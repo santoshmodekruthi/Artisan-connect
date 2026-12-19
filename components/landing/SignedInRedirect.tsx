@@ -10,7 +10,7 @@ export default function SignedInRedirect() {
   const { user, role, loading } = useAuth();
 
   useEffect(() => {
-    if (!loading && user) router.replace(role === "artisan" ? "/dashboard" : "/feed");
+    if (!loading && user) router.replace(role === "admin" ? "/admin" : role === "artisan" || role === "worker" ? "/worker" : "/customer");
   }, [router, user, role, loading]);
 
   return null;

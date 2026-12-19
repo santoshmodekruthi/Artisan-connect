@@ -1,5 +1,5 @@
 export const BRAND = {
   name: "Artisan Connect",
-  tagline: "Social commerce for traditional Indian artisans",
+  tagline: "Connecting Skilled Workers. Empowering Cooperatives.",
   supportEmail: "hello@artisanconnect.in",
 };

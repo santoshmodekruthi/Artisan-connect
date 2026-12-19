@@ -5,8 +5,8 @@ import type { Order } from "@/lib/mockData";
 // accounts created later start with empty orders and products.
 export const DEMO_DATA_CUTOFF = Date.parse("2026-11-30T20:05:00Z");
 
-export function hasDemoData(user: User | null): boolean {
-  const created = Date.parse(user?.metadata.creationTime ?? "");
+export function hasDemoData(user: { metadata?: { creationTime?: string }; createdAt?: string } | null): boolean {
+  const created = Date.parse(user?.metadata?.creationTime ?? user?.createdAt ?? "");
   return Number.isFinite(created) && created < DEMO_DATA_CUTOFF;
 }
 

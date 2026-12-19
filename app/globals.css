@@ -1,3 +1,5 @@
+@import "leaflet/dist/leaflet.css";
+
 :root {
   --font-te: "Noto Sans Telugu", "Nirmala UI", "Gautami";
   --font-hi: "Noto Sans Devanagari", "Nirmala UI", "Mangal";

@@ -1,338 +1,182 @@
 "use client";
 
-import { FormEvent, useEffect, useState } from "react";
-import { Apple, ChevronRight, Eye, EyeOff } from "lucide-react";
-import AppShell from "@/components/AppShell";
-import CraftLogo from "@/components/CraftLogo";
-import { BRAND } from "@/lib/brand";
-import LanguageSwitcher from "@/components/LanguageSwitcher";
-import { useT } from "@/context/LanguageContext";
-import type { TKey } from "@/lib/i18n";
-import ToastNotification from "@/components/ToastNotification";
-import { loginTabs, roleOptions } from "@/lib/mockData";
-import { getAuthErrorMessage, getDb, getFirebaseAuth } from "@/lib/firebase";
-import { createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut as firebaseSignOut } from "firebase/auth";
-import { doc, setDoc, getDoc, serverTimestamp } from "firebase/firestore";
+import { FormEvent, Suspense, useEffect, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
+import { Lock, Mail, ShieldCheck, Store, User } from "lucide-react";
+import SiteHeader from "@/components/SiteHeader";
+import SiteFooter from "@/components/SiteFooter";
+import { useAuth } from "@/context/AuthContext";
 
-type AuthTab = "Login" | "Sign Up";
-type Role = "Consumer" | "Artisan";
+type LoginRole = "customer" | "vendor" | "admin";
 
-type FieldErrors = Partial<Record<"emailPhone" | "password" | "name" | "confirmPassword" | "shopName", TKey>>;
+const DEMO_CREDS: Record<LoginRole, { email: string; password: string; note: string }> = {
+  customer: { email: "customer@demo.in", password: "Demo@123", note: "Ananya Rao (Visakhapatnam)" },
+  vendor: { email: "vendor@demo.in", password: "Demo@123", note: "Lakshmi Devi — Coastal Clay & Loom (Demo)" },
+  admin: { email: "admin@demo.in", password: "Admin@123", note: "Marketplace Admin" },
+};
 
-export default function LoginPage() {
-  const { t } = useT();
-  const [activeTab, setActiveTab] = useState<AuthTab>("Login");
-  const [role, setRole] = useState<Role>("Consumer");
-  const [showPassword, setShowPassword] = useState(false);
-  const [showConfirmPassword, setShowConfirmPassword] = useState(false);
-  const [toast, setToast] = useState<string | null>(null);
-  const [errors, setErrors] = useState<FieldErrors>({});
-  const [form, setForm] = useState({
-    emailPhone: "",
-    password: "",
-    name: "",
-    phone: "",
-    confirmPassword: "",
-    shopName: "",
-  });
+function LoginContent() {
+  const params = useSearchParams();
+  const router = useRouter();
+  const { refreshAuth, user, role: authRole } = useAuth();
 
-  // Landing CTAs link to ?mode=signup&role=artisan|consumer: open Sign Up with that role preselected.
-  // Read on mount (not useSearchParams) so the statically rendered /login keeps building without a Suspense boundary.
+  const initialRole = (params.get("role") as LoginRole) || "customer";
+  const [role, setRole] = useState<LoginRole>(["customer", "vendor", "admin"].includes(initialRole) ? initialRole : "customer");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+
   useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    if (params.get("mode") !== "signup") return;
-    setActiveTab("Sign Up");
-    const requestedRole = params.get("role");
-    if (requestedRole === "artisan") setRole("Artisan");
-    else if (requestedRole === "consumer") setRole("Consumer");
-  }, []);
-
-  const validate = (mode: AuthTab) => {
-    const nextErrors: FieldErrors = {};
-
-    if (mode === "Login") {
-      if (!form.emailPhone.trim()) nextErrors.emailPhone = "Email is required";
-      if (!form.password.trim()) nextErrors.password = "Password is required";
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.emailPhone.trim())) {
-        if (form.emailPhone.trim()) nextErrors.emailPhone = "Enter a valid email address";
-      }
-      if (form.password.trim().length < 6) {
-        if (form.password.trim()) nextErrors.password = "Password must be at least 6 characters";
-      }
-    } else {
-      if (!form.name.trim()) nextErrors.name = "Full name is required";
-      if (!form.emailPhone.trim()) nextErrors.emailPhone = "Email is required";
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(form.emailPhone.trim())) {
-        if (form.emailPhone.trim()) nextErrors.emailPhone = "Enter a valid email";
-      }
-      if (!form.password.trim()) nextErrors.password = "Password is required";
-      if (form.password.trim().length < 6) {
-        if (form.password.trim()) nextErrors.password = "Password must be at least 6 characters";
-      }
-      if (!form.confirmPassword.trim()) nextErrors.confirmPassword = "Confirm your password";
-      if (form.confirmPassword.trim() && form.confirmPassword.trim() !== form.password.trim()) {
-        nextErrors.confirmPassword = "Passwords do not match";
-      }
-      if (role === "Artisan" && !form.shopName.trim()) nextErrors.shopName = "Shop name is required";
+    if (user && authRole) {
+      router.replace(authRole === "admin" ? "/admin/dashboard" : authRole === "vendor" ? "/vendor/dashboard" : "/customer/dashboard");
     }
+  }, [user, authRole, router]);
 
-    setErrors(nextErrors);
-    return Object.keys(nextErrors).length === 0;
-  };
-
-  const socialAuth = () => {
-    setToast("Social sign-in is not enabled yet");
-  };
-
-  const submitAuth = (event: FormEvent<HTMLFormElement>) => {
-    event.preventDefault();
-    const isValid = validate(activeTab);
-    if (!isValid) {
-      return;
-    }
-
-    (async () => {
-      try {
-        if (activeTab === "Login") {
-          const userCred = await signInWithEmailAndPassword(getFirebaseAuth(), form.emailPhone.trim(), form.password);
-          let snap;
-          try {
-            snap = await getDoc(doc(getDb(), "users", userCred.user.uid));
-          } catch (error) {
-            await firebaseSignOut(getFirebaseAuth());
-            throw error;
-          }
-          if (!snap.exists()) {
-            await firebaseSignOut(getFirebaseAuth());
-            throw new Error(t("Your Firebase account profile is missing. Contact support."));
-          }
-          // AuthGuard redirects once the profile listener reports the role.
-          return;
-        }
-
-        const userCred = await createUserWithEmailAndPassword(getFirebaseAuth(), form.emailPhone.trim(), form.password);
-        try {
-          await setDoc(doc(getDb(), "users", userCred.user.uid), {
-            uid: userCred.user.uid,
-            name: form.name.trim(),
-            email: form.emailPhone.trim(),
-            phone: form.phone.trim(),
-            ...(role === "Artisan" ? { shopName: form.shopName.trim(), artisanId: userCred.user.uid } : {}),
-            role: role === "Artisan" ? "artisan" : "consumer",
-            createdAt: serverTimestamp(),
-          });
-        } catch (error) {
-          await firebaseSignOut(getFirebaseAuth());
-          throw error;
-        }
-      } catch (error) {
-        setToast(getAuthErrorMessage(error));
+  const handleSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    setError("");
+    setBusy(true);
+    try {
+      const res = await fetch("/api/auth/login", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, password, expectedRole: role }),
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        setError(data.error || "Invalid credentials.");
+        return;
       }
-    })();
-  };
-
-  const updateField = (field: keyof typeof form, value: string) => {
-    setForm((current) => ({ ...current, [field]: value }));
-    setErrors((current) => ({ ...current, [field]: undefined }));
+      await refreshAuth();
+      const target =
+        data.user.role === "admin" ? "/admin/dashboard" : data.user.role === "vendor" ? "/vendor/dashboard" : "/customer/dashboard";
+      router.push(target);
+    } catch {
+      setError("Network error while logging in.");
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
-    <AppShell hideNav>
-      <section className="min-h-[calc(100vh-5rem)] px-4 py-6 sm:px-6 lg:px-8 lg:py-8">
-        <div className="mx-auto w-full max-w-xl">
-          <div className="rounded-[28px] border border-brand-border bg-white/90 p-4 shadow-soft backdrop-blur sm:p-6 lg:p-7">
-            <div className="mb-4 flex justify-end">
-              <LanguageSwitcher />
+    <main className="mx-auto max-w-lg px-4 py-12">
+      <div className="rounded-[32px] border border-[#E4D5C3] bg-white p-6 shadow-lg sm:p-8">
+        <h1 className="text-center font-display text-3xl font-bold text-[#2A1A10]">Welcome Back</h1>
+        <p className="mt-1 text-center text-sm text-[#6B5446]">Choose your role to sign in securely.</p>
+
+        {/* Role Tabs */}
+        <div className="mt-6 grid grid-cols-3 gap-2 rounded-2xl bg-[#FAF6F1] p-1.5">
+          {([
+            ["customer", "Customer", User],
+            ["vendor", "Vendor", Store],
+            ["admin", "Admin", ShieldCheck],
+          ] as [LoginRole, string, typeof User][]).map(([key, label, Icon]) => (
+            <button
+              key={key}
+              type="button"
+              onClick={() => {
+                setRole(key);
+                setError("");
+              }}
+              className={`flex items-center justify-center gap-1.5 rounded-xl py-2.5 text-xs font-bold transition ${
+                role === key ? "bg-[#C2410C] text-white shadow" : "text-[#6F4E37] hover:bg-white"
+              }`}
+            >
+              <Icon className="h-4 w-4" /> {label}
+            </button>
+          ))}
+        </div>
+
+        <form onSubmit={handleSubmit} className="mt-6 space-y-4">
+          <label className="block">
+            <span className="mb-1 block text-xs font-bold text-[#6B5446]">Email Address</span>
+            <div className="flex items-center gap-2 rounded-2xl border border-[#E4D5C3] bg-[#FFFAF3] px-3.5">
+              <Mail className="h-4 w-4 text-[#9A3F1F]" />
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                placeholder="you@example.com"
+                className="w-full bg-transparent py-3 text-sm outline-none"
+              />
             </div>
-            <div className="mb-8 flex justify-center">
-              <CraftLogo size="lg" showText={false} />
+          </label>
+
+          <label className="block">
+            <span className="mb-1 block text-xs font-bold text-[#6B5446]">Password</span>
+            <div className="flex items-center gap-2 rounded-2xl border border-[#E4D5C3] bg-[#FFFAF3] px-3.5">
+              <Lock className="h-4 w-4 text-[#9A3F1F]" />
+              <input
+                type="password"
+                required
+                value={password}
+                onChange={(e) => setPassword(e.target.value)}
+                placeholder="Enter your password"
+                className="w-full bg-transparent py-3 text-sm outline-none"
+              />
             </div>
-            <h1 className="text-center text-3xl font-bold text-textPrimary">{t("Welcome to {brand}", { brand: BRAND.name })}</h1>
-            <p className="mx-auto mt-2 max-w-72 text-center text-sm leading-6 text-textSecondary">
-              {t("Bringing artisans and art lovers closer together")}
+          </label>
+
+          {error && (
+            <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-semibold text-red-700" role="alert">
+              {error}
             </p>
+          )}
 
-            <div className="mt-8 border-b border-border">
-              <div className="grid grid-cols-2">
-                {loginTabs.map((tab) => (
-                  <button
-                    key={tab}
-                    type="button"
-                    onClick={() => {
-                      setActiveTab(tab as AuthTab);
-                      setErrors({});
-                    }}
-                    className={`cursor-pointer px-4 pb-3 text-sm font-semibold transition ${activeTab === tab ? "border-b-2 border-primary text-primary" : "text-textSecondary"}`}
-                  >
-                    {t(tab)}
-                  </button>
-                ))}
-              </div>
+          <button
+            type="submit"
+            disabled={busy}
+            className="w-full rounded-2xl bg-[#C2410C] py-3.5 text-sm font-bold text-white shadow-md transition hover:bg-[#9A3F1F] disabled:opacity-50"
+          >
+            {busy ? "Signing in..." : `Sign in as ${role.charAt(0).toUpperCase() + role.slice(1)}`}
+          </button>
+        </form>
+
+        {/* Demo Account Quick Fill */}
+        <div className="mt-5 rounded-2xl border border-dashed border-[#D4B896] bg-[#FFF8F0] p-3.5 text-xs">
+          <div className="flex items-center justify-between gap-2">
+            <div>
+              <p className="font-bold text-[#6F4E37]">Demo {role} account</p>
+              <p className="text-[#6B5446]">{DEMO_CREDS[role].email} · {DEMO_CREDS[role].note}</p>
             </div>
-
-            <form className="mt-6 space-y-4" onSubmit={submitAuth}>
-              {activeTab === "Login" ? (
-                <>
-                  <div>
-                    <input
-                      value={form.emailPhone}
-                      onChange={(event) => updateField("emailPhone", event.target.value)}
-                      className="w-full rounded-md border border-border px-4 py-3 text-sm outline-none transition hover:border-primary focus:border-primary"
-                      placeholder={t("Email")}
-                    />
-                    {errors.emailPhone ? <p className="mt-1 text-xs text-red-500">{t(errors.emailPhone)}</p> : null}
-                  </div>
-                  <div>
-                    <div className="relative">
-                      <input
-                        value={form.password}
-                        onChange={(event) => updateField("password", event.target.value)}
-                        className="w-full rounded-md border border-border px-4 py-3 pr-12 text-sm outline-none transition hover:border-primary focus:border-primary"
-                        placeholder={t("Password")}
-                        type={showPassword ? "text" : "password"}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword((current) => !current)}
-                        className="absolute inset-y-0 right-3 flex items-center text-textSecondary"
-                      >
-                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                      </button>
-                    </div>
-                    {errors.password ? <p className="mt-1 text-xs text-red-500">{t(errors.password)}</p> : null}
-                  </div>
-                  <button
-                    type="button"
-                    onClick={() => setToast("Coming soon")}
-                    className="ml-auto block cursor-pointer text-sm font-medium text-primary hover:text-honeyBrown"
-                  >
-                    {t("Forgot Password?")}
-                  </button>
-                  <button
-                    type="submit"
-                    className="flex w-full cursor-pointer items-center justify-center gap-2 rounded-md bg-brand-brown px-4 py-3 font-semibold text-white transition hover:bg-brand-brown-dark"
-                  >
-                    {t("Login")} <ChevronRight className="h-4 w-4" />
-                  </button>
-                  <div className="flex items-center gap-3 text-xs text-textSecondary">
-                    <span className="h-px flex-1 bg-border" />
-                    {t("or continue with")}
-                    <span className="h-px flex-1 bg-border" />
-                  </div>
-                  <div className="grid grid-cols-2 gap-3">
-                    <button type="button" onClick={socialAuth} className="cursor-pointer rounded-md border border-brand-brown py-3 text-sm font-semibold text-brand-brown transition hover:bg-brand-brown hover:text-white">
-                      Google
-                    </button>
-                    <button type="button" onClick={socialAuth} className="flex cursor-pointer items-center justify-center gap-2 rounded-md border border-brand-brown py-3 text-sm font-semibold text-brand-brown transition hover:bg-brand-brown hover:text-white">
-                      <Apple className="h-4 w-4" /> Apple
-                    </button>
-                  </div>
-                  <p className="text-center text-sm text-textSecondary">
-                    {t("Don't have an account?")}{" "}
-                    <button type="button" onClick={() => setActiveTab("Sign Up")} className="cursor-pointer font-semibold text-primary hover:text-honeyBrown">
-                      {t("Sign Up")}
-                    </button>
-                  </p>
-                </>
-              ) : (
-                <>
-                  <div>
-                    <input
-                      value={form.name}
-                      onChange={(event) => updateField("name", event.target.value)}
-                      className="w-full rounded-md border border-border px-4 py-3 text-sm outline-none transition hover:border-primary focus:border-primary"
-                      placeholder={t("Full Name")}
-                    />
-                    {errors.name ? <p className="mt-1 text-xs text-red-500">{t(errors.name)}</p> : null}
-                  </div>
-                  <div>
-                    <input
-                      value={form.emailPhone}
-                      onChange={(event) => updateField("emailPhone", event.target.value)}
-                      className="w-full rounded-md border border-border px-4 py-3 text-sm outline-none transition hover:border-primary focus:border-primary"
-                      placeholder={t("Email")}
-                    />
-                    {errors.emailPhone ? <p className="mt-1 text-xs text-red-500">{t(errors.emailPhone)}</p> : null}
-                  </div>
-                  <input
-                    value={form.phone}
-                    onChange={(event) => updateField("phone", event.target.value)}
-                    className="w-full rounded-md border border-border px-4 py-3 text-sm outline-none transition hover:border-primary focus:border-primary"
-                    placeholder={t("Phone")}
-                    type="tel"
-                  />
-                  <div>
-                    <div className="relative">
-                      <input
-                        value={form.password}
-                        onChange={(event) => updateField("password", event.target.value)}
-                        className="w-full rounded-md border border-border px-4 py-3 pr-12 text-sm outline-none transition hover:border-primary focus:border-primary"
-                        placeholder={t("Password")}
-                        type={showPassword ? "text" : "password"}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowPassword((current) => !current)}
-                        className="absolute inset-y-0 right-3 flex items-center text-textSecondary"
-                      >
-                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                      </button>
-                    </div>
-                    {errors.password ? <p className="mt-1 text-xs text-red-500">{t(errors.password)}</p> : null}
-                  </div>
-                  <div>
-                    <div className="relative">
-                      <input
-                        value={form.confirmPassword}
-                        onChange={(event) => updateField("confirmPassword", event.target.value)}
-                        className="w-full rounded-md border border-border px-4 py-3 pr-12 text-sm outline-none transition hover:border-primary focus:border-primary"
-                        placeholder={t("Confirm Password")}
-                        type={showConfirmPassword ? "text" : "password"}
-                      />
-                      <button
-                        type="button"
-                        onClick={() => setShowConfirmPassword((current) => !current)}
-                        className="absolute inset-y-0 right-3 flex items-center text-textSecondary"
-                      >
-                        {showConfirmPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
-                      </button>
-                    </div>
-                    {errors.confirmPassword ? <p className="mt-1 text-xs text-red-500">{t(errors.confirmPassword)}</p> : null}
-                  </div>
-                  <div className="grid grid-cols-2 gap-2">
-                    {roleOptions.map((option) => (
-                      <button
-                        key={option}
-                        type="button"
-                        onClick={() => setRole(option as Role)}
-                        className={`cursor-pointer rounded-full border px-3 py-2 text-sm font-semibold transition hover:border-primary hover:bg-primaryLight ${role === option ? "border-primary bg-primaryLight text-primary" : "border-border text-textSecondary"
-                          }`}
-                      >
-                        {t("I'm a {role}", { role: t(option) })}
-                      </button>
-                    ))}
-                  </div>
-                  <div className={`overflow-hidden transition-all duration-300 ${role === "Artisan" ? "max-h-24 opacity-100" : "max-h-0 opacity-0"}`}>
-                    <div>
-                      <input
-                        value={form.shopName}
-                        onChange={(event) => updateField("shopName", event.target.value)}
-                        className="mt-1 w-full rounded-md border border-border px-4 py-3 text-sm outline-none transition hover:border-primary focus:border-primary"
-                        placeholder={t("Shop Name")}
-                      />
-                      {errors.shopName ? <p className="mt-1 text-xs text-red-500">{t(errors.shopName)}</p> : null}
-                    </div>
-                  </div>
-                  <button type="submit" className="w-full cursor-pointer rounded-md bg-brand-brown px-4 py-3 font-semibold text-white transition hover:bg-brand-brown-dark">
-                    {t("Create Account")}
-                  </button>
-                </>
-              )}
-            </form>
+            <button
+              type="button"
+              onClick={() => {
+                setEmail(DEMO_CREDS[role].email);
+                setPassword(DEMO_CREDS[role].password);
+                setError("");
+              }}
+              className="shrink-0 rounded-full bg-[#6F4E37] px-3 py-1.5 font-bold text-white hover:bg-[#4A3220]"
+            >
+              Auto-fill
+            </button>
           </div>
         </div>
-      </section>
-      {toast ? <ToastNotification message={toast} onDismiss={() => setToast(null)} /> : null}
-    </AppShell>
+
+        {role !== "admin" && (
+          <p className="mt-5 text-center text-sm text-[#6B5446]">
+            Don&apos;t have an account?{" "}
+            <Link href={`/register?role=${role}`} className="font-bold text-[#C2410C] hover:underline">
+              Register as {role === "vendor" ? "Artisan / Vendor" : "Customer"}
+            </Link>
+          </p>
+        )}
+      </div>
+    </main>
+  );
+}
+
+export default function LoginPage() {
+  return (
+    <div className="min-h-screen bg-[#FFFAF3]">
+      <SiteHeader />
+      <Suspense fallback={<div className="p-16 text-center text-sm">Loading login...</div>}>
+        <LoginContent />
+      </Suspense>
+      <SiteFooter />
+    </div>
   );
 }
