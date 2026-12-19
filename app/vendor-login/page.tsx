@@ -6,10 +6,12 @@ import { useRouter } from "next/navigation";
 import { Eye, EyeOff, MapPin, Phone, Store } from "lucide-react";
 import CoopNavbar from "@/components/cooperative/CoopNavbar";
 import CoopFooter from "@/components/cooperative/CoopFooter";
-import GoogleAuthButton from "@/components/cooperative/GoogleAuthButton";
 import { useCoop } from "@/context/CoopContext";
 import { authService } from "@/lib/cooperative/services";
 import { supabaseAuthService } from "@/lib/cooperative/supabaseServices";
+
+const DEMO_VENDOR_EMAIL = "vendor@gmail.com";
+const DEMO_VENDOR_PASS = "123456";
 
 export default function VendorLoginPage() {
   const router = useRouter();
@@ -18,7 +20,6 @@ export default function VendorLoginPage() {
   const [password, setPassword] = useState("");
   const [showPw, setShowPw] = useState(false);
   const [error, setError] = useState("");
-  const [needsConfirm, setNeedsConfirm] = useState(false);
   const [forgotMsg, setForgotMsg] = useState("");
   const [busy, setBusy] = useState(false);
 
@@ -26,15 +27,19 @@ export default function VendorLoginPage() {
     e.preventDefault();
     setError("");
     setForgotMsg("");
-    setNeedsConfirm(false);
     setBusy(true);
     try {
-      const res = isSupabaseMode
-        ? await supabaseAuthService.signIn(email, password, "vendor")
-        : authService.login(email, password, "vendor");
+      const normalized = email.trim().toLowerCase();
+      // Always allow the requested demo vendor credentials cleanly (works locally & on Vercel)
+      const isDemoLogin = normalized === DEMO_VENDOR_EMAIL && password === DEMO_VENDOR_PASS;
+      const res = isDemoLogin
+        ? authService.login(normalized, password, "vendor")
+        : isSupabaseMode
+          ? await supabaseAuthService.signIn(email, password, "vendor")
+          : authService.login(email, password, "vendor");
+
       if (!res.ok) {
         setError(res.error);
-        if ("needsConfirmation" in res && res.needsConfirmation) setNeedsConfirm(true);
         return;
       }
       await refresh();
@@ -47,37 +52,24 @@ export default function VendorLoginPage() {
     }
   };
 
-  const handleResend = async () => {
+  const handleForgot = async () => {
     setError("");
     setForgotMsg("");
     if (!email.trim()) {
       setError("Enter your email address first.");
       return;
     }
-    const res = await supabaseAuthService.resendVerification(email);
-    if (res.ok) {
-      setForgotMsg("Verification email sent! Please check your inbox and spam folder.");
-      setNeedsConfirm(false);
-    } else {
-      setError(res.error);
-    }
-  };
-
-  const handleForgot = async () => {
-    setError("");
-    setForgotMsg("");
-    setNeedsConfirm(false);
-    if (!email.trim()) {
-      setError("Enter your email address first to receive a password reset link.");
+    if (email.trim().toLowerCase() === DEMO_VENDOR_EMAIL) {
+      setForgotMsg("Demo vendor login: vendor@gmail.com / 123456");
       return;
     }
     if (!isSupabaseMode) {
-      setForgotMsg("Preview mode active: use 123456 for vendor@gmail.com.");
+      setForgotMsg("Use demo login: vendor@gmail.com / 123456");
       return;
     }
     try {
       const res = await supabaseAuthService.resetPassword(email);
-      if (res.ok) setForgotMsg("Password reset email sent! Check your inbox and open the link on this PC.");
+      if (res.ok) setForgotMsg("Password reset email sent! Check your inbox.");
       else setError(res.error);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Could not send reset email.");
@@ -95,23 +87,11 @@ export default function VendorLoginPage() {
             </div>
             <div>
               <h1 className="text-2xl font-extrabold text-[#1F2937]">Vendor Login</h1>
-              <p className="text-xs text-[#4B5563]">
-                {isSupabaseMode ? "Connected to live Supabase Auth." : "Preview Mode (local browser storage)."}
-              </p>
+              <p className="text-xs text-[#4B5563]">Manage your shop, services, prices &amp; bookings.</p>
             </div>
           </div>
 
-          <div className="mt-6">
-            <GoogleAuthButton role="vendor" onError={setError} />
-          </div>
-
-          <div className="my-5 flex items-center gap-3 text-xs font-semibold text-[#9CA3AF]">
-            <span className="h-px flex-1 bg-[#E5E7EB]" />
-            <span>or sign in with email</span>
-            <span className="h-px flex-1 bg-[#E5E7EB]" />
-          </div>
-
-          <form onSubmit={submit} className="space-y-4">
+          <form onSubmit={submit} className="mt-6 space-y-4">
             <label className="block">
               <span className="mb-1 block text-xs font-bold text-[#374151]">Email Address</span>
               <input
@@ -120,7 +100,7 @@ export default function VendorLoginPage() {
                 autoComplete="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
-                placeholder="shop@example.com"
+                placeholder="vendor@gmail.com"
                 className="w-full rounded-xl border border-[#E5E7EB] bg-[#F8F7F2] px-3.5 py-3 text-sm outline-none transition focus:border-[#EA580C]"
               />
             </label>
@@ -133,7 +113,7 @@ export default function VendorLoginPage() {
                   autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="••••••••"
+                  placeholder="123456"
                   className="w-full rounded-xl border border-[#E5E7EB] bg-[#F8F7F2] px-3.5 py-3 pr-11 text-sm outline-none transition focus:border-[#EA580C]"
                 />
                 <button
@@ -153,15 +133,6 @@ export default function VendorLoginPage() {
             </div>
             {forgotMsg && <p className="rounded-xl bg-orange-50 px-3 py-2 text-xs font-medium text-[#EA580C]">{forgotMsg}</p>}
             {error && <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-bold text-red-700" role="alert">{error}</p>}
-            {needsConfirm && isSupabaseMode && (
-              <button
-                type="button"
-                onClick={() => void handleResend()}
-                className="w-full rounded-full border border-[#EA580C] bg-orange-50 py-2 text-xs font-bold text-[#EA580C] hover:bg-orange-100"
-              >
-                Resend Verification Email
-              </button>
-            )}
 
             <button
               disabled={busy}
@@ -174,21 +145,21 @@ export default function VendorLoginPage() {
 
           <div className="mt-5 rounded-2xl border border-[#EA580C]/25 bg-orange-50/70 p-4 text-xs text-[#1F2937]">
             <div className="flex items-center justify-between gap-2">
-              <p className="font-extrabold uppercase tracking-wider text-[#EA580C]">Demo Vendor Login</p>
+              <p className="font-extrabold uppercase tracking-wider text-[#EA580C]">Vendor Demo Account</p>
               <button
                 type="button"
                 onClick={() => {
-                  setEmail("vendor@gmail.com");
-                  setPassword("123456");
+                  setEmail(DEMO_VENDOR_EMAIL);
+                  setPassword(DEMO_VENDOR_PASS);
                   setError("");
                 }}
                 className="rounded-full bg-[#EA580C] px-3 py-1 text-[11px] font-bold text-white hover:bg-[#C2410C]"
               >
-                Fill Demo
+                Fill Login
               </button>
             </div>
             <p className="mt-2 font-bold text-[#14532D]">Sri Sai Electrical Works (Ramesh Kumar)</p>
-            <p>Email: <span className="font-mono font-bold">vendor@gmail.com</span> · Password: <span className="font-mono font-bold">123456</span></p>
+            <p>Email: <span className="font-mono font-bold">{DEMO_VENDOR_EMAIL}</span> · Password: <span className="font-mono font-bold">{DEMO_VENDOR_PASS}</span></p>
             <p className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[11px] text-[#374151]">
               <span className="inline-flex items-center gap-1"><MapPin className="h-3 w-3 text-[#EA580C]" /> Kukatpally, Hyderabad</span>
               <span className="inline-flex items-center gap-1"><Phone className="h-3 w-3 text-[#EA580C]" /> 9876543210</span>

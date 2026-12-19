@@ -12,7 +12,6 @@ import {
 } from "lucide-react";
 import CoopNavbar from "@/components/cooperative/CoopNavbar";
 import CoopFooter from "@/components/cooperative/CoopFooter";
-import GoogleAuthButton from "@/components/cooperative/GoogleAuthButton";
 import { useCoop } from "@/context/CoopContext";
 import { adminService, authService, vendorService } from "@/lib/cooperative/services";
 import { supabaseAuthService, supabaseDataService } from "@/lib/cooperative/supabaseServices";
@@ -70,15 +69,7 @@ export default function AdminDashboardPage() {
                 <p className="text-xs text-[#4B5563]">Separate cooperative governance dashboard.</p>
               </div>
             </div>
-            <div className="mt-6">
-              <GoogleAuthButton role="admin" onError={setLoginErr} />
-            </div>
-            <div className="my-4 flex items-center gap-3 text-xs font-semibold text-[#9CA3AF]">
-              <span className="h-px flex-1 bg-[#E5E7EB]" />
-              <span>or sign in with email</span>
-              <span className="h-px flex-1 bg-[#E5E7EB]" />
-            </div>
-            <form onSubmit={handleAdminLogin} className="space-y-3">
+            <form onSubmit={handleAdminLogin} className="mt-6 space-y-3">
               <input required type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="santoshmodekruthi4@gmail.com" className="w-full rounded-xl border border-[#E5E7EB] bg-[#F8F7F2] px-3.5 py-2.5 text-sm" />
               <input required type="password" value={password} onChange={(e) => setPassword(e.target.value)} placeholder="Password" className="w-full rounded-xl border border-[#E5E7EB] bg-[#F8F7F2] px-3.5 py-2.5 text-sm" />
               {loginErr && <p className="rounded-xl bg-red-50 px-3 py-2 text-xs font-bold text-red-700">{loginErr}</p>}

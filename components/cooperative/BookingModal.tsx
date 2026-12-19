@@ -92,7 +92,9 @@ export default function BookingModal({
                 ? emergency
                   ? "Urgent request saved to Supabase database. No real emergency worker has been dispatched."
                   : "Your request is saved in Supabase as Pending. The vendor can accept and update status live."
-                : "Saved to browser Preview Mode only — Supabase rejected writes (42501: permission denied). Run supabase/setup_all.sql in Supabase SQL Editor to store bookings in Supabase."}
+                : emergency
+                  ? "Urgent demo request created! Log in as Vendor (vendor@gmail.com / 123456) to accept and track it."
+                  : "Booking saved! Log in as Vendor (vendor@gmail.com / 123456) to accept and update the status."}
             </p>
             <button
               type="button"

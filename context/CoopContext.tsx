@@ -76,25 +76,40 @@ export function CoopProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const syncFromStore = useCallback(async () => {
+    // If user signed in with a demo account (user@gmail.com / vendor@gmail.com),
+    // keep shared demo workspace active so user & vendor share bookings, services, and AI images smoothly.
+    const localUser = authService.getCurrentUser();
+    if (localUser) {
+      loadLocalFallback();
+      return;
+    }
+
     if (isSupabaseConfigured) {
       try {
         const [{ user: sbUser, vendor: sbVendor }, pubData] = await Promise.all([
           supabaseAuthService.getCurrentSessionProfile(),
           supabaseDataService.fetchMarketplaceSnapshot(),
         ]);
+        const hasSbVendors = pubData.vendors.length > 0;
+        if (!sbUser && !hasSbVendors) {
+          // Ensure AI service images & bookable demo vendors always show when DB is empty.
+          loadLocalFallback();
+          return;
+        }
         const privData = await supabaseDataService.fetchPrivateWorkspace(sbUser, sbVendor);
+        const fallback = hasSbVendors ? null : readCoopState();
         setUser(sbUser);
         setVendor(sbVendor);
-        setVendors(pubData.vendors);
-        setServices(pubData.services);
-        setReviews(pubData.reviews);
-        setAnnouncements(pubData.announcements);
+        setVendors(hasSbVendors ? pubData.vendors : fallback!.vendors);
+        setServices(pubData.services.length > 0 ? pubData.services : fallback ? fallback.services : []);
+        setReviews(pubData.reviews.length > 0 ? pubData.reviews : fallback ? fallback.reviews : []);
+        setAnnouncements(pubData.announcements.length > 0 ? pubData.announcements : fallback ? fallback.announcements : []);
         setBookings(privData.bookings);
         setLedger(privData.ledger);
-        setSupabaseTablesReady(true);
+        setSupabaseTablesReady(hasSbVendors);
         return;
       } catch {
-        // Gracefully fall back to seeded demo data if Supabase SQL tables aren't created yet
+        // Gracefully fall back to seeded demo data if Supabase SQL tables aren't ready
         loadLocalFallback();
         return;
       }
@@ -151,10 +166,11 @@ export function CoopProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const signOut = useCallback(async () => {
+    authService.logout();
     if (isSupabaseConfigured && supabaseTablesReady) {
-      await supabaseAuthService.signOut();
-    } else {
-      authService.logout();
+      try {
+        await supabaseAuthService.signOut();
+      } catch {}
     }
     setUser(null);
     setVendor(null);

@@ -1,14 +1,14 @@
 "use client";
 
-// Shared reactive localStorage persistence layer for Cooperative Connect (CH-08).
+// Shared reactive localStorage persistence layer for Artisan Connect.
 // Both User and Vendor dashboards read/write the SAME state so updates reflect instantaneously.
-// Later, swap readState()/writeState() inside services.ts with Supabase queries.
+// Supabase queries take priority whenever live tables contain vendor data.
 
 import { createSeedState } from "./mockData";
 import type { CoopSession, CoopStoreState } from "./types";
 
-const STORE_KEY = "coop_connect_store_v1";
-const SESSION_KEY = "coop_connect_session_v1";
+const STORE_KEY = "artisan_connect_store_v2";
+const SESSION_KEY = "artisan_connect_session_v2";
 export const COOP_UPDATE_EVENT = "coop:store-updated";
 
 export function readCoopState(): CoopStoreState {

@@ -6,7 +6,6 @@ import { useRouter } from "next/navigation";
 import { CheckCircle2, ImagePlus, Store } from "lucide-react";
 import CoopNavbar from "@/components/cooperative/CoopNavbar";
 import CoopFooter from "@/components/cooperative/CoopFooter";
-import GoogleAuthButton from "@/components/cooperative/GoogleAuthButton";
 import { useCoop } from "@/context/CoopContext";
 import { MANUAL_AREAS } from "@/lib/cooperative/distance";
 import { CATEGORY_LIST } from "@/lib/cooperative/mockData";
@@ -134,17 +133,7 @@ export default function VendorRegisterPage() {
             </div>
           ) : (
             <>
-              <div className="mt-6">
-                <GoogleAuthButton role="vendor" onError={setError} />
-              </div>
-
-              <div className="my-5 flex items-center gap-3 text-xs font-semibold text-[#9CA3AF]">
-                <span className="h-px flex-1 bg-[#E5E7EB]" />
-                <span>or register with email</span>
-                <span className="h-px flex-1 bg-[#E5E7EB]" />
-              </div>
-
-              <form onSubmit={submit} className="grid gap-4 sm:grid-cols-2">
+              <form onSubmit={submit} className="mt-6 grid gap-4 sm:grid-cols-2">
                 <label className="block">
                   <span className="mb-1 block text-xs font-bold text-[#374151]">Owner Full Name *</span>
                   <input required value={fullName} onChange={(e) => setFullName(e.target.value)} className="w-full rounded-xl border border-[#E5E7EB] bg-[#F8F7F2] px-3.5 py-2.5 text-sm outline-none" />
